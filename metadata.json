@@ -1,0 +1,8 @@
+{
+  "name": "Remix Balap Karung Surfers Nusantara",
+  "description": "Game edukasi interaktif bertema balap karung tradisional Indonesia dengan konsep endless runner 3D yang ceria, dilengkapi suara pertanyaan, kustomisasi karung Nusantara, mode multiplayer, dan sertifikat PDF.",
+  "requestFramePermissions": [],
+  "majorCapabilities": [
+    "MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"
+  ]
+}

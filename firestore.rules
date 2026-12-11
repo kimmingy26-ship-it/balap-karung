@@ -1,0 +1,230 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Global default-deny safety net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function isValidRoomCode(code) {
+      return code is string && code.size() == 6 && code.matches('^[A-HJ-NP-Z2-9]{6}$');
+    }
+
+    function isValidCharacter(c) {
+      return c is map
+        && c.keys().hasAll(['fullName', 'gender', 'skinColor', 'shirtColor', 'sackColor', 'sackMotif', 'accessory'])
+        && c.keys().hasOnly(['fullName', 'gender', 'skinColor', 'shirtColor', 'sackColor', 'sackMotif', 'accessory'])
+        && c.fullName is string && c.fullName.size() >= 1 && c.fullName.size() <= 48
+        && c.gender is string && c.gender.size() <= 16 && c.gender in ['laki-laki', 'perempuan']
+        && c.skinColor is string && c.skinColor.size() <= 7 && c.skinColor.matches('^#[0-9A-Fa-f]{6}$')
+        && c.shirtColor is string && c.shirtColor.size() <= 7 && c.shirtColor.matches('^#[0-9A-Fa-f]{6}$')
+        && c.sackColor is string && c.sackColor.size() <= 7 && c.sackColor.matches('^#[0-9A-Fa-f]{6}$')
+        && c.sackMotif is string && c.sackMotif.size() <= 16 && c.sackMotif in ['polos', 'batik', 'bunga', 'nusantara']
+        && c.accessory is string && c.accessory.size() <= 20 && c.accessory in ['none', 'peci', 'pita', 'mahkota_bunga', 'kacamata'];
+    }
+
+    function isValidRoom(data, roomCode) {
+      return data.keys().hasAll([
+          'code', 'hostPlayerId', 'guestPlayerId',
+          'maxPlayers', 'status', 'alignedLevelId', 'raceRound', 'codeExpiresAt',
+          'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'code', 'hostPlayerId', 'guestPlayerId',
+          'maxPlayers', 'status', 'alignedLevelId', 'raceRound', 'codeExpiresAt',
+          'createdAt', 'updatedAt'
+        ])
+        && isValidRoomCode(data.code) && data.code == roomCode
+        && isValidId(data.hostPlayerId)
+        && data.guestPlayerId is string && data.guestPlayerId.size() <= 128 && (data.guestPlayerId == '' || isValidId(data.guestPlayerId))
+        && data.maxPlayers is number && data.maxPlayers == 2
+        && data.status is string && data.status.size() <= 16 && data.status in ['waiting', 'ready', 'playing', 'closed']
+        && data.alignedLevelId is number && data.alignedLevelId >= 1 && data.alignedLevelId <= 10
+        && data.raceRound is number && data.raceRound >= 1 && data.raceRound <= 1000
+        && data.codeExpiresAt is number && data.codeExpiresAt > 0
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidRoomPlayer(data, playerId) {
+      return data.keys().hasAll([
+          'id', 'role', 'slotIndex', 'character',
+          'preferredLevelId', 'maxUnlockedLevel', 'ready',
+          'lane', 'jumpY', 'coins', 'questionsDone', 'firstTryCount',
+          'distance', 'finished', 'stumbling', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'id', 'role', 'slotIndex', 'character',
+          'preferredLevelId', 'maxUnlockedLevel', 'ready',
+          'lane', 'jumpY', 'coins', 'questionsDone', 'firstTryCount',
+          'distance', 'finished', 'stumbling', 'createdAt', 'updatedAt'
+        ])
+        && isValidId(data.id) && data.id == playerId
+        && data.role is string && data.role.size() <= 16 && data.role in ['host', 'guest']
+        && data.slotIndex is number && (data.slotIndex == 0 || data.slotIndex == 1)
+        && isValidCharacter(data.character)
+        && data.preferredLevelId is number && data.preferredLevelId >= 1 && data.preferredLevelId <= 10
+        && data.maxUnlockedLevel is number && data.maxUnlockedLevel >= 1 && data.maxUnlockedLevel <= 10
+        && data.ready is bool
+        && data.lane is number && (data.lane == 0 || data.lane == 1)
+        && data.jumpY is number && data.jumpY >= 0 && data.jumpY <= 20
+        && data.coins is number && data.coins >= 0 && data.coins <= 100
+        && data.questionsDone is number && data.questionsDone >= 0 && data.questionsDone <= 10
+        && data.firstTryCount is number && data.firstTryCount >= 0 && data.firstTryCount <= 10
+        && data.distance is number && data.distance >= 0 && data.distance <= 100
+        && data.finished is bool
+        && data.stumbling is bool
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function getParentRoom(roomCode) {
+      return get(/databases/$(database)/documents/rooms/$(roomCode)).data;
+    }
+
+    function getParentRoomAfter(roomCode) {
+      return getAfter(/databases/$(database)/documents/rooms/$(roomCode)).data;
+    }
+
+    function isActiveSlotPlayer(roomData, playerId) {
+      return roomData.hostPlayerId == playerId
+        || (roomData.guestPlayerId != '' && roomData.guestPlayerId == playerId);
+    }
+
+    match /rooms/{roomCode} {
+      // Allow players who know the exact 6-char invite code to inspect & join directly without login; block list scraping.
+      allow get: if isValidRoomCode(roomCode);
+      allow list: if false;
+
+      allow create: if isValidRoomCode(roomCode)
+        && isValidRoom(incoming(), roomCode)
+        && incoming().guestPlayerId == ''
+        && incoming().status == 'waiting'
+        && incoming().raceRound == 1
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time
+        && existsAfter(/databases/$(database)/documents/rooms/$(roomCode)/players/$(incoming().hostPlayerId));
+
+      allow update: if isValidRoomCode(roomCode)
+        && isValidRoom(incoming(), roomCode)
+        && existing().status != 'closed'
+        && incoming().code == existing().code
+        && incoming().hostPlayerId == existing().hostPlayerId
+        && incoming().maxPlayers == existing().maxPlayers
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          // Action 1: Guest joins an open waiting room (2-player cap enforced)
+          (
+            existing().status == 'waiting'
+            && existing().guestPlayerId == ''
+            && isValidId(incoming().guestPlayerId)
+            && incoming().guestPlayerId != existing().hostPlayerId
+            && incoming().status == 'ready'
+            && incoming().diff(existing()).affectedKeys().hasOnly(['guestPlayerId', 'status', 'updatedAt'])
+            && existsAfter(/databases/$(database)/documents/rooms/$(roomCode)/players/$(incoming().guestPlayerId))
+          )
+          ||
+          // Action 2: Align arena level
+          (
+            incoming().diff(existing()).affectedKeys().hasOnly(['alignedLevelId', 'updatedAt'])
+          )
+          ||
+          // Action 3: Start race when 2 players have joined
+          (
+            existing().guestPlayerId != ''
+            && existing().status == 'ready'
+            && incoming().status == 'playing'
+            && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'updatedAt'])
+          )
+          ||
+          // Action 4: Trigger rematch back to ready lobby
+          (
+            existing().guestPlayerId != ''
+            && existing().status == 'playing'
+            && incoming().status == 'ready'
+            && incoming().raceRound == existing().raceRound + 1
+            && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'raceRound', 'codeExpiresAt', 'updatedAt'])
+          )
+          ||
+          // Action 5: Joined guest leaves room, returning room to waiting
+          (
+            existing().guestPlayerId != ''
+            && incoming().guestPlayerId == ''
+            && incoming().status == 'waiting'
+            && incoming().diff(existing()).affectedKeys().hasOnly(['guestPlayerId', 'status', 'updatedAt'])
+          )
+          ||
+          // Action 6: Host closes room (terminal state)
+          (
+            incoming().status == 'closed'
+            && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'updatedAt'])
+          )
+        );
+
+      allow delete: if false;
+
+      match /players/{playerId} {
+        allow get: if isValidRoomCode(roomCode)
+          && isValidId(playerId)
+          && exists(/databases/$(database)/documents/rooms/$(roomCode));
+
+        allow list: if isValidRoomCode(roomCode)
+          && exists(/databases/$(database)/documents/rooms/$(roomCode));
+
+        allow create: if isValidRoomCode(roomCode)
+          && isValidId(playerId)
+          && isValidRoomPlayer(incoming(), playerId)
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time
+          && (
+            (
+              incoming().role == 'host'
+              && incoming().slotIndex == 0
+              && getParentRoomAfter(roomCode).hostPlayerId == playerId
+            )
+            ||
+            (
+              incoming().role == 'guest'
+              && incoming().slotIndex == 1
+              && getParentRoomAfter(roomCode).guestPlayerId == playerId
+            )
+          );
+
+        allow update: if isValidRoomCode(roomCode)
+          && isValidId(playerId)
+          && isValidRoomPlayer(incoming(), playerId)
+          && incoming().id == existing().id
+          && incoming().role == existing().role
+          && incoming().slotIndex == existing().slotIndex
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && getParentRoom(roomCode).status != 'closed'
+          && isActiveSlotPlayer(getParentRoom(roomCode), playerId)
+          && (
+            incoming().diff(existing()).affectedKeys().hasOnly(['character', 'preferredLevelId', 'maxUnlockedLevel', 'updatedAt'])
+            ||
+            incoming().diff(existing()).affectedKeys().hasOnly(['lane', 'jumpY', 'coins', 'questionsDone', 'firstTryCount', 'distance', 'finished', 'stumbling', 'updatedAt'])
+          );
+
+        allow delete: if isValidRoomCode(roomCode)
+          && isValidId(playerId)
+          && existing().role == 'guest'
+          && exists(/databases/$(database)/documents/rooms/$(roomCode));
+      }
+    }
+  }
+}

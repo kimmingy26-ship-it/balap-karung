@@ -1,0 +1,248 @@
+{
+  "entities": {
+    "CharacterProfile": {
+      "title": "CharacterProfile",
+      "description": "Public character and sack appearance chosen by a player.",
+      "type": "object",
+      "properties": {
+        "fullName": {
+          "type": "string",
+          "description": "Display name of the player.",
+          "minLength": 1,
+          "maxLength": 48
+        },
+        "gender": {
+          "type": "string",
+          "description": "Character gender option.",
+          "enum": ["laki-laki", "perempuan"],
+          "maxLength": 16
+        },
+        "skinColor": {
+          "type": "string",
+          "description": "Hex color of character skin.",
+          "pattern": "^#[0-9A-Fa-f]{6}$",
+          "maxLength": 7
+        },
+        "shirtColor": {
+          "type": "string",
+          "description": "Hex color of character shirt.",
+          "pattern": "^#[0-9A-Fa-f]{6}$",
+          "maxLength": 7
+        },
+        "sackColor": {
+          "type": "string",
+          "description": "Hex color of jumping sack.",
+          "pattern": "^#[0-9A-Fa-f]{6}$",
+          "maxLength": 7
+        },
+        "sackMotif": {
+          "type": "string",
+          "description": "Motif pattern on the sack.",
+          "enum": ["polos", "batik", "bunga", "nusantara"],
+          "maxLength": 16
+        },
+        "accessory": {
+          "type": "string",
+          "description": "Character accessory.",
+          "enum": ["none", "peci", "pita", "mahkota_bunga", "kacamata"],
+          "maxLength": 20
+        }
+      },
+      "required": [
+        "fullName",
+        "gender",
+        "skinColor",
+        "shirtColor",
+        "sackColor",
+        "sackMotif",
+        "accessory"
+      ]
+    },
+    "Room": {
+      "title": "Room",
+      "description": "A 2-player multiplayer invite room keyed by a 6-character invite code.",
+      "type": "object",
+      "properties": {
+        "code": {
+          "type": "string",
+          "description": "6-character room invite code.",
+          "minLength": 6,
+          "maxLength": 6,
+          "pattern": "^[A-HJ-NP-Z2-9]{6}$"
+        },
+        "hostPlayerId": {
+          "type": "string",
+          "description": "Unique slot player ID of the host.",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "guestPlayerId": {
+          "type": "string",
+          "description": "Unique slot player ID of the joined guest (empty until joined).",
+          "maxLength": 128
+        },
+        "maxPlayers": {
+          "type": "number",
+          "description": "Maximum players allowed in a room (strictly 2)."
+        },
+        "status": {
+          "type": "string",
+          "description": "Current lifecycle status of the room.",
+          "enum": ["waiting", "ready", "playing", "closed"],
+          "maxLength": 16
+        },
+        "alignedLevelId": {
+          "type": "number",
+          "description": "Agreed arena level ID from 1 to 10."
+        },
+        "raceRound": {
+          "type": "number",
+          "description": "Race round counter incremented on rematch."
+        },
+        "codeExpiresAt": {
+          "type": "number",
+          "description": "Epoch milliseconds when the invite code expires."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when the room was created."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp of the latest room update."
+        }
+      },
+      "required": [
+        "code",
+        "hostPlayerId",
+        "guestPlayerId",
+        "maxPlayers",
+        "status",
+        "alignedLevelId",
+        "raceRound",
+        "codeExpiresAt",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "RoomPlayer": {
+      "title": "RoomPlayer",
+      "description": "Participant state and live race snapshot inside a 2-player room.",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "description": "Player slot ID matching the document ID.",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "role": {
+          "type": "string",
+          "description": "Role in the room.",
+          "enum": ["host", "guest"],
+          "maxLength": 16
+        },
+        "slotIndex": {
+          "type": "number",
+          "description": "0 for host, 1 for guest."
+        },
+        "character": {
+          "type": "object",
+          "$ref": "#/entities/CharacterProfile",
+          "description": "Player character and sack configuration."
+        },
+        "preferredLevelId": {
+          "type": "number",
+          "description": "Player's selected arena level (1..10)."
+        },
+        "maxUnlockedLevel": {
+          "type": "number",
+          "description": "Highest level unlocked by this player (1..10)."
+        },
+        "ready": {
+          "type": "boolean",
+          "description": "Ready indicator."
+        },
+        "lane": {
+          "type": "number",
+          "description": "Active track lane (0 or 1)."
+        },
+        "jumpY": {
+          "type": "number",
+          "description": "Current vertical jump height."
+        },
+        "coins": {
+          "type": "number",
+          "description": "Stars collected in the current race."
+        },
+        "questionsDone": {
+          "type": "number",
+          "description": "Number of quiz questions answered."
+        },
+        "firstTryCount": {
+          "type": "number",
+          "description": "Number of questions answered right on first try."
+        },
+        "distance": {
+          "type": "number",
+          "description": "Race progress percentage (0..100)."
+        },
+        "finished": {
+          "type": "boolean",
+          "description": "Whether the player completed all quiz questions."
+        },
+        "stumbling": {
+          "type": "boolean",
+          "description": "Whether the player recently hit an obstacle."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when player joined."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp of player's latest update."
+        }
+      },
+      "required": [
+        "id",
+        "role",
+        "slotIndex",
+        "character",
+        "preferredLevelId",
+        "maxUnlockedLevel",
+        "ready",
+        "lane",
+        "jumpY",
+        "coins",
+        "questionsDone",
+        "firstTryCount",
+        "distance",
+        "finished",
+        "stumbling",
+        "createdAt",
+        "updatedAt"
+      ]
+    }
+  },
+  "firestore": {
+    "/rooms/{roomCode}": {
+      "schema": {
+        "$ref": "#/entities/Room"
+      },
+      "description": "2-player multiplayer rooms addressed by 6-character invite code (no login required)."
+    },
+    "/rooms/{roomCode}/players/{playerId}": {
+      "schema": {
+        "$ref": "#/entities/RoomPlayer"
+      },
+      "description": "Individual player slots (max 2) and live race telemetry for a room."
+    }
+  }
+}
